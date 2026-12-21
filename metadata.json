@@ -1,0 +1,6 @@
+{
+  "name": "NirapodTrade — Demo Market Trading",
+  "description": "Real-market demo trading platform with live crypto, gold, forex, RR, OTC, and stock charts. Strictly risk-free demo accounts only — no real money accounts allowed.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

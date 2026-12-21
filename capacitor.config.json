@@ -1,0 +1,11 @@
+{
+  "appId": "com.nirapodtrade.demo",
+  "appName": "NirapodTrade",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
