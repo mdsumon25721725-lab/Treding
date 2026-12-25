@@ -25,6 +25,11 @@ interface PositionsPanelProps {
   onCancelOrder: (id: string) => void;
   onUpdateSlTp: (id: string, sl: number | null, tp: number | null) => void;
   onSelectSymbol: (symbol: string) => void;
+  accentColor?: string;
+  accentText?: string;
+  surfaceDark?: string;
+  borderDark?: string;
+  theme?: 'dark' | 'light';
 }
 
 type BottomTab = 'positions' | 'pending' | 'history';
@@ -39,6 +44,11 @@ export function PositionsPanel({
   onCancelOrder,
   onUpdateSlTp,
   onSelectSymbol,
+  accentColor = '#F0B90B',
+  accentText = '#0B0E14',
+  surfaceDark = '#121721',
+  borderDark = '#1E2633',
+  theme = 'dark',
 }: PositionsPanelProps) {
   const t = UI_TEXT[lang];
   const [tab, setTab] = useState<BottomTab>('positions');
@@ -76,31 +86,48 @@ export function PositionsPanel({
     }
   };
 
+  const cardStyle =
+    theme === 'dark' ? { backgroundColor: surfaceDark, borderColor: borderDark } : undefined;
+
   return (
-    <section className="bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633] rounded-lg overflow-hidden">
+    <section
+      style={cardStyle}
+      className="bg-white border border-slate-200 rounded-lg overflow-hidden"
+    >
       {/* Tabs */}
-      <div className="flex items-center gap-1 px-3 border-b border-slate-200 dark:border-[#1E2633] overflow-x-auto">
+      <div
+        style={theme === 'dark' ? { borderColor: borderDark } : undefined}
+        className="flex items-center gap-1 px-3 border-b border-slate-200 overflow-x-auto no-scrollbar"
+      >
         {[
           { key: 'positions' as BottomTab, label: t.openPositionsTab, count: positions.length },
           { key: 'pending' as BottomTab, label: t.pendingOrdersTab, count: pendingOrders.length },
           { key: 'history' as BottomTab, label: t.recentHistoryTab, count: Math.min(history.length, 20) },
-        ].map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => setTab(item.key)}
-            className={`px-3 py-3 text-xs font-semibold whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
-              tab === item.key
-                ? 'border-[#F0B90B] text-slate-900 dark:text-[#F0B90B]'
-                : 'border-transparent text-slate-500 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF]'
-            }`}
-          >
-            {item.label}
-            {item.count > 0 && (
-              <span className="ml-1.5 font-mono text-[11px] opacity-75">({item.count})</span>
-            )}
-          </button>
-        ))}
+        ].map((item) => {
+          const active = tab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setTab(item.key)}
+              style={
+                active
+                  ? { borderBottomColor: accentColor, color: accentColor }
+                  : undefined
+              }
+              className={`px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+                active
+                  ? ''
+                  : 'border-transparent text-slate-500 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF]'
+              }`}
+            >
+              {item.label}
+              {item.count > 0 && (
+                <span className="ml-1.5 font-mono text-[11px] opacity-75">({item.count})</span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* Table bodies */}
@@ -141,7 +168,7 @@ export function PositionsPanel({
                         <button
                           type="button"
                           onClick={() => onSelectSymbol(pos.symbol)}
-                          className="inline-flex items-center gap-2 hover:text-[#F0B90B] cursor-pointer"
+                          className="inline-flex items-center gap-2 hover:opacity-80 cursor-pointer"
                         >
                           <MarketLogo symbol={pos.symbol} size="sm" />
                           <span>{def?.ticker ?? pos.symbol}</span>
@@ -185,7 +212,8 @@ export function PositionsPanel({
                             <button
                               type="button"
                               onClick={() => saveEdit(pos.id)}
-                              className="px-1.5 py-0.5 rounded bg-[#F0B90B] text-[#0B0E14] font-semibold text-[11px] cursor-pointer"
+                              style={{ backgroundColor: accentColor, color: accentText }}
+                              className="px-1.5 py-0.5 rounded font-semibold text-[11px] cursor-pointer"
                             >
                               {t.save}
                             </button>
@@ -207,7 +235,7 @@ export function PositionsPanel({
                           <button
                             type="button"
                             onClick={() => startEdit(pos)}
-                            className="text-slate-500 dark:text-[#848E9C] hover:text-[#F0B90B] cursor-pointer"
+                            className="text-slate-500 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-white cursor-pointer"
                           >
                             {t.editSlTp}
                           </button>
@@ -255,7 +283,7 @@ export function PositionsPanel({
                         <button
                           type="button"
                           onClick={() => onSelectSymbol(order.symbol)}
-                          className="inline-flex items-center gap-2 hover:text-[#F0B90B] cursor-pointer"
+                          className="inline-flex items-center gap-2 hover:opacity-80 cursor-pointer"
                         >
                           <MarketLogo symbol={order.symbol} size="sm" />
                           <span>{def?.ticker ?? order.symbol}</span>

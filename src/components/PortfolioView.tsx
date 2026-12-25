@@ -27,6 +27,11 @@ interface PortfolioViewProps {
   onTradeSymbol: (symbol: string) => void;
   onClosePosition: (id: string, msg: string) => void;
   onCancelOrder: (id: string) => void;
+  accentColor?: string;
+  accentText?: string;
+  surfaceDark?: string;
+  borderDark?: string;
+  theme?: 'dark' | 'light';
 }
 
 export function PortfolioView({
@@ -41,8 +46,15 @@ export function PortfolioView({
   onTradeSymbol,
   onClosePosition,
   onCancelOrder,
+  accentColor = '#F0B90B',
+  accentText = '#0B0E14',
+  surfaceDark = '#121721',
+  borderDark = '#1E2633',
+  theme = 'dark',
 }: PortfolioViewProps) {
   const t = UI_TEXT[lang];
+  const cardStyle =
+    theme === 'dark' ? { backgroundColor: surfaceDark, borderColor: borderDark } : undefined;
 
   const curvePoints = equitySnapshots.length >= 2
     ? equitySnapshots.map((s) => s.equity)
@@ -76,7 +88,8 @@ export function PortfolioView({
         <button
           type="button"
           onClick={onOpenAccountModal}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-[#F0B90B] hover:bg-[#dca90a] text-[#0B0E14] text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+          style={{ backgroundColor: accentColor, color: accentText }}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md hover:opacity-90 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
         >
           <PlusCircle className="w-4 h-4" />
           {t.demoModeBtn}
@@ -108,15 +121,20 @@ export function PortfolioView({
             label: t.winRate,
             value: `${metrics.winRate.toFixed(1)}%`,
             sub: `${metrics.wins} / ${metrics.totalTrades} ${lang === 'bn' ? 'জয়' : 'wins'}`,
-            tone: 'text-[#B48A04] dark:text-[#F0B90B]',
+            tone: '',
+            color: accentColor,
           },
         ].map((kpi) => (
           <div
             key={kpi.label}
-            className="p-4 rounded-lg bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633]"
+            style={cardStyle}
+            className="p-4 rounded-lg bg-white border border-slate-200"
           >
             <div className="text-xs text-slate-500 dark:text-[#848E9C]">{kpi.label}</div>
-            <div className={`font-mono text-2xl font-bold tabular-nums mt-1 ${kpi.tone}`}>
+            <div
+              className={`font-mono text-2xl font-bold tabular-nums mt-1 ${kpi.tone}`}
+              style={'color' in kpi && kpi.color ? { color: kpi.color } : undefined}
+            >
               {kpi.value}
             </div>
             <div className="text-xs text-slate-500 dark:text-[#848E9C] font-mono tabular-nums mt-1">
@@ -127,10 +145,13 @@ export function PortfolioView({
       </div>
 
       {/* Equity Curve */}
-      <div className="p-5 rounded-lg bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633]">
+      <div
+        style={cardStyle}
+        className="p-5 rounded-lg bg-white border border-slate-200"
+      >
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-[#EAECEF]">
-            <ShieldCheck className="w-4 h-4 text-[#F0B90B]" />
+            <ShieldCheck className="w-4 h-4" style={{ color: accentColor }} />
             <span>{lang === 'bn' ? 'ডেমো ইকুইটি গ্রাফ' : 'Demo Equity Curve'}</span>
           </div>
           <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-[#848E9C]">
@@ -153,7 +174,10 @@ export function PortfolioView({
 
       {/* Open positions & pending limit orders */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="p-4 rounded-lg bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633]">
+        <div
+          style={cardStyle}
+          className="p-4 rounded-lg bg-white border border-slate-200"
+        >
           <h2 className="text-sm font-semibold text-slate-900 dark:text-[#EAECEF] mb-3">
             {t.openPositionsTab} ({positions.length})
           </h2>
@@ -176,7 +200,7 @@ export function PortfolioView({
                         <button
                           type="button"
                           onClick={() => onTradeSymbol(pos.symbol)}
-                          className="font-semibold text-slate-900 dark:text-[#EAECEF] hover:text-[#F0B90B] cursor-pointer"
+                          className="font-semibold text-slate-900 dark:text-[#EAECEF] hover:opacity-80 cursor-pointer"
                         >
                           {def?.ticker ?? pos.symbol}
                         </button>
@@ -208,7 +232,10 @@ export function PortfolioView({
           )}
         </div>
 
-        <div className="p-4 rounded-lg bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633]">
+        <div
+          style={cardStyle}
+          className="p-4 rounded-lg bg-white border border-slate-200"
+        >
           <h2 className="text-sm font-semibold text-slate-900 dark:text-[#EAECEF] mb-3">
             {t.pendingOrdersTab} ({pendingOrders.length})
           </h2>
@@ -228,7 +255,7 @@ export function PortfolioView({
                         <button
                           type="button"
                           onClick={() => onTradeSymbol(order.symbol)}
-                          className="font-semibold text-slate-900 dark:text-[#EAECEF] hover:text-[#F0B90B] cursor-pointer"
+                          className="font-semibold text-slate-900 dark:text-[#EAECEF] hover:opacity-80 cursor-pointer"
                         >
                           {def?.ticker ?? order.symbol}
                         </button>

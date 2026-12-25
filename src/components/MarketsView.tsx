@@ -18,6 +18,13 @@ interface MarketsViewProps {
   onToggleWatchlist: (symbol: string) => void;
   onTradeSymbol: (symbol: string) => void;
   lang: Language;
+  defaultCategory?: 'all' | MarketCategory;
+  preferredOrder?: MarketCategory[];
+  accentColor?: string;
+  accentText?: string;
+  surfaceDark?: string;
+  borderDark?: string;
+  theme?: 'dark' | 'light';
 }
 
 const CAT_LIST: Array<'all' | MarketCategory> = [
@@ -35,13 +42,30 @@ export function MarketsView({
   onToggleWatchlist,
   onTradeSymbol,
   lang,
+  defaultCategory = 'all',
+  preferredOrder,
+  accentColor = '#F0B90B',
+  accentText = '#0B0E14',
+  surfaceDark = '#121721',
+  borderDark = '#1E2633',
+  theme = 'dark',
 }: MarketsViewProps) {
   const t = UI_TEXT[lang];
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<'all' | MarketCategory>('all');
+  const [category, setCategory] = useState<'all' | MarketCategory>(defaultCategory);
+
+  const orderedCats = useMemo(() => {
+    if (!preferredOrder?.length) return CAT_LIST;
+    return ['all' as const, ...preferredOrder];
+  }, [preferredOrder]);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const orderRank = (cat: MarketCategory) => {
+      if (!preferredOrder?.length) return 0;
+      const idx = preferredOrder.indexOf(cat);
+      return idx === -1 ? 99 : idx;
+    };
     return MARKETS.filter((m) => {
       if (category !== 'all' && m.category !== category) return false;
       if (!q) return true;
@@ -50,8 +74,11 @@ export function MarketsView({
         m.nameEn.toLowerCase().includes(q) ||
         m.nameBn.toLowerCase().includes(q)
       );
-    });
-  }, [query, category]);
+    }).sort((a, b) => orderRank(a.category) - orderRank(b.category));
+  }, [query, category, preferredOrder]);
+
+  const cardStyle =
+    theme === 'dark' ? { backgroundColor: surfaceDark, borderColor: borderDark } : undefined;
 
   return (
     <div className="space-y-5">
@@ -72,22 +99,28 @@ export function MarketsView({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t.searchMarket}
-            className="w-full pl-9 pr-3 py-2 text-xs rounded-md bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633] text-slate-900 dark:text-[#EAECEF] focus:border-[#F0B90B] focus:outline-none"
+            style={cardStyle}
+            className="w-full pl-9 pr-3 py-2 text-xs rounded-md bg-white border border-slate-200 text-slate-900 dark:text-[#EAECEF] focus:outline-none"
           />
         </div>
       </div>
 
       {/* Category Filter Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-        {CAT_LIST.map((cat) => (
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+        {orderedCats.map((cat) => (
           <button
             key={cat}
             type="button"
             onClick={() => setCategory(cat)}
+            style={
+              category === cat
+                ? { backgroundColor: accentColor, color: accentText }
+                : cardStyle
+            }
             className={`px-3.5 py-2 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
               category === cat
-                ? 'bg-[#F0B90B] text-[#0B0E14]'
-                : 'bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633] text-slate-600 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF]'
+                ? ''
+                : 'bg-white border border-slate-200 text-slate-600 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF]'
             }`}
           >
             {CATEGORY_LABELS[cat][lang]}
@@ -96,7 +129,10 @@ export function MarketsView({
       </div>
 
       {/* Full market directory table */}
-      <div className="bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633] rounded-lg overflow-hidden">
+      <div
+        style={cardStyle}
+        className="bg-white border border-slate-200 rounded-lg overflow-hidden"
+      >
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
@@ -131,10 +167,13 @@ export function MarketsView({
                             e.stopPropagation();
                             onToggleWatchlist(m.symbol);
                           }}
-                          className="text-slate-400 hover:text-[#F0B90B] cursor-pointer"
+                          className="text-slate-400 cursor-pointer"
                           aria-label="Favorite"
                         >
-                          <Star className={`w-3.5 h-3.5 ${fav ? 'fill-[#F0B90B] text-[#F0B90B]' : ''}`} />
+                          <Star
+                            className="w-3.5 h-3.5"
+                            style={fav ? { fill: accentColor, color: accentColor } : undefined}
+                          />
                         </button>
                         <MarketLogo symbol={m.symbol} size="md" />
                         <div>
@@ -180,7 +219,10 @@ export function MarketsView({
                       </div>
                     </td>
 
-                    <td className="py-3 px-3 text-right font-mono font-semibold tabular-nums text-[#B48A04] dark:text-[#F0B90B]">
+                    <td
+                      className="py-3 px-3 text-right font-mono font-semibold tabular-nums"
+                      style={{ color: accentColor }}
+                    >
                       {m.maxLeverage}x
                     </td>
 
@@ -191,7 +233,8 @@ export function MarketsView({
                           e.stopPropagation();
                           onTradeSymbol(m.symbol);
                         }}
-                        className="px-3 py-1.5 rounded-md bg-slate-900 text-white dark:bg-[#1E2633] dark:text-[#EAECEF] hover:bg-[#F0B90B] hover:text-[#0B0E14] font-semibold transition-colors cursor-pointer"
+                        style={{ backgroundColor: accentColor, color: accentText }}
+                        className="px-3 py-1.5 rounded-md font-semibold transition-opacity hover:opacity-90 cursor-pointer"
                       >
                         {t.tradeNow}
                       </button>

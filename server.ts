@@ -1,7 +1,9 @@
 import 'dotenv/config';
 import express from 'express';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { WebSocket, WebSocketServer } from 'ws';
 import {
   MARKETS,
   MARKET_BY_SYMBOL,
@@ -11,6 +13,14 @@ import {
   type MarketQuote,
   type MarketSource,
 } from './src/shared/markets.ts';
+import {
+  P2P_DEFAULT_ROOM,
+  sanitizeRoomId,
+  type P2pClientEvent,
+  type P2pMember,
+  type P2pMessage,
+  type P2pServerEvent,
+} from './src/shared/p2p.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -723,6 +733,290 @@ app.get('/api/candles', async (req, res) => {
   }
 });
 
+// ---------- Real-Time P2P WebSocket Hub (/ws/p2p) ----------
+const P2P_COLORS = ['#FF444F', '#2B9DF4', '#0ECB81', '#F0B90B', '#A855F7', '#14B8A6', '#F97316'];
+const MAX_ROOM_MESSAGES = 120;
+
+interface P2pRoomState {
+  messages: P2pMessage[];
+  clients: Map<WebSocket, P2pMember>;
+  lastActiveAt: number;
+}
+
+interface ExtendedSocket extends WebSocket {
+  isAlive?: boolean;
+  roomId?: string;
+  member?: P2pMember;
+  lastMsgAt?: number;
+}
+
+const p2pRooms = new Map<string, P2pRoomState>();
+
+function getOrCreateRoom(roomId: string): P2pRoomState {
+  let room = p2pRooms.get(roomId);
+  if (!room) {
+    room = { messages: [], clients: new Map(), lastActiveAt: Date.now() };
+    p2pRooms.set(roomId, room);
+  }
+  room.lastActiveAt = Date.now();
+  return room;
+}
+
+function hashColor(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) {
+    h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  }
+  return P2P_COLORS[h % P2P_COLORS.length];
+}
+
+function safeSend(ws: WebSocket, payload: P2pServerEvent) {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(payload));
+  }
+}
+
+function broadcastRoom(roomId: string, payload: P2pServerEvent) {
+  const room = p2pRooms.get(roomId);
+  if (!room) return;
+  const raw = JSON.stringify(payload);
+  for (const client of room.clients.keys()) {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(raw);
+    }
+  }
+}
+
+function getUniqueMembers(room: P2pRoomState): P2pMember[] {
+  const seen = new Map<string, P2pMember>();
+  for (const m of room.clients.values()) {
+    seen.set(m.id, m);
+  }
+  return Array.from(seen.values());
+}
+
+function leaveCurrentRoom(ws: ExtendedSocket) {
+  if (!ws.roomId) return;
+  const room = p2pRooms.get(ws.roomId);
+  if (!room) {
+    ws.roomId = undefined;
+    return;
+  }
+  room.clients.delete(ws);
+  const roomId = ws.roomId;
+  ws.roomId = undefined;
+  broadcastRoom(roomId, {
+    type: 'presence:update',
+    roomId,
+    members: getUniqueMembers(room),
+  });
+  if (room.clients.size === 0 && roomId !== P2P_DEFAULT_ROOM && Date.now() - room.lastActiveAt > 30 * 60_000) {
+    p2pRooms.delete(roomId);
+  }
+}
+
+function sanitizeText(raw: unknown, maxLen: number): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
+function attachP2pWebSocket(server: http.Server) {
+  const wss = new WebSocketServer({ server, path: '/ws/p2p', maxPayload: 16 * 1024 });
+
+  const heartbeat = setInterval(() => {
+    for (const client of wss.clients) {
+      const sock = client as ExtendedSocket;
+      if (sock.isAlive === false) {
+        leaveCurrentRoom(sock);
+        sock.terminate();
+        continue;
+      }
+      sock.isAlive = false;
+      sock.ping();
+    }
+    // Prune stale empty private rooms
+    const now = Date.now();
+    for (const [id, room] of p2pRooms.entries()) {
+      if (id !== P2P_DEFAULT_ROOM && room.clients.size === 0 && now - room.lastActiveAt > 30 * 60_000) {
+        p2pRooms.delete(id);
+      }
+    }
+  }, 25000);
+
+  wss.on('close', () => clearInterval(heartbeat));
+
+  wss.on('connection', (rawWs) => {
+    const ws = rawWs as ExtendedSocket;
+    ws.isAlive = true;
+    ws.lastMsgAt = 0;
+
+    ws.on('pong', () => {
+      ws.isAlive = true;
+    });
+
+    ws.on('close', () => {
+      leaveCurrentRoom(ws);
+    });
+
+    ws.on('error', () => {
+      leaveCurrentRoom(ws);
+    });
+
+    ws.on('message', (data) => {
+      let msg: P2pClientEvent;
+      try {
+        msg = JSON.parse(String(data)) as P2pClientEvent;
+      } catch {
+        safeSend(ws, { type: 'error', code: 'BAD_JSON', message: 'Invalid message payload.' });
+        return;
+      }
+
+      if (!msg || typeof msg.type !== 'string') return;
+
+      if (msg.type === 'ping') {
+        safeSend(ws, { type: 'pong' });
+        return;
+      }
+
+      if (msg.type === 'join') {
+        const roomId = sanitizeRoomId(msg.roomId || P2P_DEFAULT_ROOM);
+        const clientId = sanitizeText(msg.clientId, 48).replace(/[^a-zA-Z0-9_-]/g, '') || `u_${Date.now()}`;
+        const name = sanitizeText(msg.name, 28) || 'Trader';
+        const member: P2pMember = { id: clientId, name, color: hashColor(clientId) };
+
+        leaveCurrentRoom(ws);
+        const room = getOrCreateRoom(roomId);
+        ws.roomId = roomId;
+        ws.member = member;
+        room.clients.set(ws, member);
+
+        safeSend(ws, {
+          type: 'room:state',
+          roomId,
+          messages: room.messages,
+          members: getUniqueMembers(room),
+        });
+        broadcastRoom(roomId, {
+          type: 'presence:update',
+          roomId,
+          members: getUniqueMembers(room),
+        });
+        return;
+      }
+
+      if (!ws.roomId || !ws.member) {
+        safeSend(ws, { type: 'error', code: 'NOT_JOINED', message: 'Join a room first.' });
+        return;
+      }
+
+      const now = Date.now();
+      if (ws.lastMsgAt && now - ws.lastMsgAt < 200) {
+        safeSend(ws, { type: 'error', code: 'RATE_LIMIT', message: 'Slow down slightly.' });
+        return;
+      }
+      ws.lastMsgAt = now;
+
+      const room = p2pRooms.get(ws.roomId);
+      if (!room) return;
+      room.lastActiveAt = now;
+
+      if (msg.type === 'message:send') {
+        const id = sanitizeText(msg.id, 64);
+        const text = sanitizeText(msg.text, 400);
+        if (!id || !text) return;
+        // Idempotency guard: skip duplicate IDs
+        if (room.messages.some((m) => m.id === id)) return;
+
+        const created: P2pMessage = {
+          id,
+          roomId: ws.roomId,
+          senderId: ws.member.id,
+          senderName: ws.member.name,
+          senderColor: ws.member.color,
+          type: 'text',
+          text,
+          createdAt: now,
+        };
+        room.messages.push(created);
+        if (room.messages.length > MAX_ROOM_MESSAGES) {
+          room.messages = room.messages.slice(-MAX_ROOM_MESSAGES);
+        }
+        broadcastRoom(ws.roomId, {
+          type: 'message:created',
+          roomId: ws.roomId,
+          message: created,
+        });
+        return;
+      }
+
+      if (msg.type === 'deal:propose') {
+        const id = sanitizeText(msg.id, 64);
+        const symbol = sanitizeText(msg.symbol, 24).toUpperCase();
+        const amount = Number(msg.amount);
+        const side = msg.side === 'sell' ? 'sell' : 'buy';
+        const note = sanitizeText(msg.note, 200);
+        if (!id || !MARKET_BY_SYMBOL[symbol] || !Number.isFinite(amount) || amount < 10 || amount > 100000) {
+          safeSend(ws, { type: 'error', code: 'INVALID_DEAL', message: 'Invalid demo deal details.' });
+          return;
+        }
+        if (room.messages.some((m) => m.id === id)) return;
+
+        const created: P2pMessage = {
+          id,
+          roomId: ws.roomId,
+          senderId: ws.member.id,
+          senderName: ws.member.name,
+          senderColor: ws.member.color,
+          type: 'deal',
+          text: note,
+          deal: {
+            symbol,
+            side,
+            amount: Math.round(amount * 100) / 100,
+            status: 'open',
+          },
+          createdAt: now,
+        };
+        room.messages.push(created);
+        if (room.messages.length > MAX_ROOM_MESSAGES) {
+          room.messages = room.messages.slice(-MAX_ROOM_MESSAGES);
+        }
+        broadcastRoom(ws.roomId, {
+          type: 'message:created',
+          roomId: ws.roomId,
+          message: created,
+        });
+        return;
+      }
+
+      if (msg.type === 'deal:respond') {
+        const messageId = sanitizeText(msg.messageId, 64);
+        const decision = msg.decision === 'accepted' ? 'accepted' : 'declined';
+        const target = room.messages.find((m) => m.id === messageId && m.type === 'deal' && m.deal);
+        if (!target || !target.deal) return;
+        if (target.deal.status !== 'open') return;
+        if (target.senderId === ws.member.id) {
+          safeSend(ws, { type: 'error', code: 'SELF_ACCEPT', message: 'Cannot respond to your own deal.' });
+          return;
+        }
+        target.deal = {
+          ...target.deal,
+          status: decision,
+          respondedById: ws.member.id,
+          respondedByName: ws.member.name,
+          respondedAt: now,
+        };
+        broadcastRoom(ws.roomId, {
+          type: 'deal:updated',
+          roomId: ws.roomId,
+          messageId: target.id,
+          deal: target.deal,
+        });
+      }
+    });
+  });
+}
+
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -739,8 +1033,11 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`NirapodTrade Demo Server listening on http://localhost:${PORT}`);
+  const server = http.createServer(app);
+  attachP2pWebSocket(server);
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`NirapodTrade Demo Server listening on http://localhost:${PORT} (WS /ws/p2p ready)`);
   });
 }
 

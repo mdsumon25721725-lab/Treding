@@ -18,17 +18,14 @@ interface MarketListProps {
   watchlist: string[];
   onToggleWatchlist: (symbol: string) => void;
   lang: Language;
+  defaultCategory?: 'all' | MarketCategory;
+  preferredOrder?: MarketCategory[];
+  accentColor?: string;
+  accentText?: string;
+  surfaceDark?: string;
+  borderDark?: string;
+  theme?: 'dark' | 'light';
 }
-
-const CAT_ORDER: Array<'all' | 'watch' | MarketCategory> = [
-  'all',
-  'watch',
-  'crypto',
-  'commodities',
-  'forex',
-  'otc',
-  'stocks',
-];
 
 export function MarketList({
   selectedSymbol,
@@ -37,13 +34,26 @@ export function MarketList({
   watchlist,
   onToggleWatchlist,
   lang,
+  defaultCategory = 'all',
+  preferredOrder,
+  accentColor = '#F0B90B',
+  accentText = '#0B0E14',
+  surfaceDark = '#121721',
+  borderDark = '#1E2633',
+  theme = 'dark',
 }: MarketListProps) {
   const t = UI_TEXT[lang];
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<'all' | 'watch' | MarketCategory>('all');
+  const [category, setCategory] = useState<'all' | 'watch' | MarketCategory>(defaultCategory);
+
+  const orderedTabs = useMemo(() => {
+    const order = preferredOrder?.length ? preferredOrder : (['crypto', 'commodities', 'forex', 'otc', 'stocks'] as MarketCategory[]);
+    return ['all', 'watch', ...order] as Array<'all' | 'watch' | MarketCategory>;
+  }, [preferredOrder]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const order = preferredOrder?.length ? preferredOrder : (['crypto', 'commodities', 'forex', 'otc', 'stocks'] as MarketCategory[]);
     return MARKETS.filter((m) => {
       if (category === 'watch' && !watchlist.includes(m.symbol)) return false;
       if (category !== 'all' && category !== 'watch' && m.category !== category) return false;
@@ -54,12 +64,21 @@ export function MarketList({
         m.nameEn.toLowerCase().includes(q) ||
         m.nameBn.toLowerCase().includes(q)
       );
-    });
-  }, [query, category, watchlist]);
+    }).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category));
+  }, [query, category, watchlist, preferredOrder]);
+
+  const cardStyle =
+    theme === 'dark' ? { backgroundColor: surfaceDark, borderColor: borderDark } : undefined;
 
   return (
-    <aside className="flex flex-col bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633] rounded-lg overflow-hidden h-[460px] lg:h-[calc(100vh-112px)] lg:sticky lg:top-[76px]">
-      <div className="p-3 border-b border-slate-200 dark:border-[#1E2633] space-y-2.5">
+    <aside
+      style={cardStyle}
+      className="flex flex-col bg-white border border-slate-200 rounded-lg overflow-hidden h-[460px] lg:h-[calc(100vh-112px)] lg:sticky lg:top-[76px]"
+    >
+      <div
+        style={theme === 'dark' ? { borderColor: borderDark } : undefined}
+        className="p-3 border-b border-slate-200 space-y-2.5"
+      >
         <div className="relative">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
@@ -67,11 +86,11 @@ export function MarketList({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t.searchMarket}
-            className="w-full pl-8 pr-3 py-2 text-xs rounded-md bg-slate-100 dark:bg-[#0B0E14] text-slate-900 dark:text-[#EAECEF] placeholder:text-slate-400 dark:placeholder:text-[#636C79] border border-transparent focus:border-[#F0B90B]/60 focus:outline-none"
+            className="w-full pl-8 pr-3 py-2 text-xs rounded-md bg-slate-100 dark:bg-[#0B0E14] text-slate-900 dark:text-[#EAECEF] placeholder:text-slate-400 dark:placeholder:text-[#636C79] border border-transparent focus:outline-none"
           />
         </div>
-        <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-          {CAT_ORDER.map((cat) => {
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+          {orderedTabs.map((cat) => {
             const label =
               cat === 'watch'
                 ? lang === 'bn'
@@ -84,9 +103,10 @@ export function MarketList({
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
+                style={active ? { backgroundColor: accentColor, color: accentText } : undefined}
                 className={`px-2 py-1 text-[11px] font-medium rounded whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   active
-                    ? 'bg-slate-900 text-white dark:bg-[#F0B90B] dark:text-[#0B0E14]'
+                    ? ''
                     : 'text-slate-600 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF]'
                 }`}
               >
@@ -116,10 +136,9 @@ export function MarketList({
                   onSelect(m.symbol);
                 }
               }}
+              style={isSelected ? { backgroundColor: `${accentColor}1C` } : undefined}
               className={`flex items-center justify-between gap-2 px-3 py-2.5 cursor-pointer transition-colors ${
-                isSelected
-                  ? 'bg-[#F0B90B]/10'
-                  : 'hover:bg-slate-50 dark:hover:bg-white/[0.025]'
+                isSelected ? '' : 'hover:bg-slate-50 dark:hover:bg-white/[0.025]'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -130,9 +149,12 @@ export function MarketList({
                     onToggleWatchlist(m.symbol);
                   }}
                   aria-label="Toggle watchlist"
-                  className="text-slate-400 hover:text-[#F0B90B] shrink-0 cursor-pointer"
+                  className="text-slate-400 shrink-0 cursor-pointer"
                 >
-                  <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-[#F0B90B] text-[#F0B90B]' : ''}`} />
+                  <Star
+                    className="w-3.5 h-3.5"
+                    style={isFav ? { fill: accentColor, color: accentColor } : undefined}
+                  />
                 </button>
                 <MarketLogo symbol={m.symbol} size="sm" />
                 <div className="min-w-0">

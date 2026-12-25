@@ -9,11 +9,26 @@ import { MarketLogo } from './MarketLogo';
 interface HistoryViewProps {
   history: ClosedTrade[];
   lang: Language;
+  accentColor?: string;
+  accentText?: string;
+  surfaceDark?: string;
+  borderDark?: string;
+  theme?: 'dark' | 'light';
 }
 
-export function HistoryView({ history, lang }: HistoryViewProps) {
+export function HistoryView({
+  history,
+  lang,
+  accentColor = '#F0B90B',
+  accentText = '#0B0E14',
+  surfaceDark = '#121721',
+  borderDark = '#1E2633',
+  theme = 'dark',
+}: HistoryViewProps) {
   const t = UI_TEXT[lang];
   const [filter, setFilter] = useState<'all' | 'profit' | 'loss'>('all');
+  const cardStyle =
+    theme === 'dark' ? { backgroundColor: surfaceDark, borderColor: borderDark } : undefined;
 
   const filtered = useMemo(() => {
     return history.filter((h) => {
@@ -74,10 +89,15 @@ export function HistoryView({ history, lang }: HistoryViewProps) {
             key={item.key}
             type="button"
             onClick={() => setFilter(item.key)}
+            style={
+              filter === item.key
+                ? { backgroundColor: accentColor, color: accentText }
+                : cardStyle
+            }
             className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
               filter === item.key
-                ? 'bg-[#F0B90B] text-[#0B0E14]'
-                : 'bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633] text-slate-600 dark:text-[#848E9C]'
+                ? ''
+                : 'bg-white border border-slate-200 text-slate-600 dark:text-[#848E9C]'
             }`}
           >
             {item.label}
@@ -85,7 +105,10 @@ export function HistoryView({ history, lang }: HistoryViewProps) {
         ))}
       </div>
 
-      <div className="bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633] rounded-lg overflow-hidden">
+      <div
+        style={cardStyle}
+        className="bg-white border border-slate-200 rounded-lg overflow-hidden"
+      >
         {filtered.length === 0 ? (
           <div className="py-12 px-4 text-center text-sm text-slate-500 dark:text-[#848E9C]">
             {t.noHistory}

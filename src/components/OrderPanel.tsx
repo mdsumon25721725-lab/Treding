@@ -36,6 +36,10 @@ interface OrderPanelProps {
   }) => boolean;
   onOpenAccountModal: () => void;
   pickedLimitPrice?: { price: number; seq: number } | null;
+  accentColor?: string;
+  surfaceDark?: string;
+  borderDark?: string;
+  theme?: 'dark' | 'light';
 }
 
 const QUICK_AMOUNTS = [25, 50, 100, 250, 500];
@@ -50,6 +54,10 @@ export function OrderPanel({
   onLimitOrder,
   onOpenAccountModal,
   pickedLimitPrice,
+  accentColor = '#F0B90B',
+  surfaceDark = '#121721',
+  borderDark = '#1E2633',
+  theme = 'dark',
 }: OrderPanelProps) {
   const t = UI_TEXT[lang];
   const [orderType, setOrderType] = useState<'market' | 'limit'>('market');
@@ -139,10 +147,19 @@ export function OrderPanel({
     }
   };
 
+  const cardStyle =
+    theme === 'dark' ? { backgroundColor: surfaceDark, borderColor: borderDark } : undefined;
+
   return (
-    <section className="flex flex-col bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633] rounded-lg overflow-hidden">
+    <section
+      style={cardStyle}
+      className="flex flex-col bg-white border border-slate-200 rounded-lg overflow-hidden"
+    >
       {/* Active Market Logo Header */}
-      <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-[#1E2633]">
+      <div
+        style={theme === 'dark' ? { borderColor: borderDark } : undefined}
+        className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200"
+      >
         <div className="flex items-center gap-2.5 min-w-0">
           <MarketLogo symbol={market.symbol} size="md" />
           <div className="min-w-0">
@@ -166,7 +183,7 @@ export function OrderPanel({
           <button
             type="button"
             onClick={onOpenAccountModal}
-            className="font-mono font-semibold tabular-nums text-slate-900 dark:text-[#EAECEF] hover:text-[#F0B90B] cursor-pointer"
+            className="font-mono font-semibold tabular-nums text-slate-900 dark:text-[#EAECEF] hover:opacity-80 cursor-pointer"
           >
             {formatCurrency(cashBalance)}
           </button>
@@ -227,22 +244,27 @@ export function OrderPanel({
               {t.limitOrder}
             </button>
           </div>
-          <div className="flex items-center gap-1">
-            {LEVERAGES.filter((l) => l <= market.maxLeverage).map((lev) => (
-              <button
-                key={lev}
-                type="button"
-                onClick={() => setLeverage(lev)}
-                className={`px-1.5 py-1 rounded text-[11px] font-mono tabular-nums cursor-pointer ${
-                  leverage === lev
-                    ? 'bg-[#F0B90B]/20 text-[#B48A04] dark:text-[#F0B90B] font-semibold'
-                    : 'text-slate-500 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF]'
-                }`}
-              >
-                {lev}x
-              </button>
-            ))}
-          </div>
+              <div className="flex items-center gap-1">
+                {LEVERAGES.filter((l) => l <= market.maxLeverage).map((lev) => (
+                  <button
+                    key={lev}
+                    type="button"
+                    onClick={() => setLeverage(lev)}
+                    style={
+                      leverage === lev
+                        ? { backgroundColor: `${accentColor}26`, color: accentColor }
+                        : undefined
+                    }
+                    className={`px-1.5 py-1 rounded text-[11px] font-mono tabular-nums cursor-pointer ${
+                      leverage === lev
+                        ? 'font-semibold'
+                        : 'text-slate-500 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF]'
+                    }`}
+                  >
+                    {lev}x
+                  </button>
+                ))}
+              </div>
         </div>
 
         {/* Amount input */}
@@ -258,7 +280,7 @@ export function OrderPanel({
               step="10"
               value={amountStr}
               onChange={(e) => setAmountStr(e.target.value)}
-              className="w-full pl-7 pr-3 py-2.5 rounded-md font-mono text-sm font-semibold tabular-nums bg-slate-100 dark:bg-[#0B0E14] text-slate-900 dark:text-[#EAECEF] border border-slate-200 dark:border-[#1E2633] focus:border-[#F0B90B] focus:outline-none"
+              className="w-full pl-7 pr-3 py-2.5 rounded-md font-mono text-sm font-semibold tabular-nums bg-slate-100 dark:bg-[#0B0E14] text-slate-900 dark:text-[#EAECEF] border border-slate-200 dark:border-[#1E2633] focus:outline-none"
             />
           </div>
           <div className="grid grid-cols-5 gap-1">
@@ -267,9 +289,14 @@ export function OrderPanel({
                 key={amt}
                 type="button"
                 onClick={() => setAmountStr(String(amt))}
+                style={
+                  amountNum === amt
+                    ? { backgroundColor: `${accentColor}26`, color: accentColor }
+                    : undefined
+                }
                 className={`py-1 rounded text-[11px] font-mono tabular-nums cursor-pointer transition-colors ${
                   amountNum === amt
-                    ? 'bg-slate-900 text-white dark:bg-[#F0B90B]/20 dark:text-[#F0B90B]'
+                    ? 'font-semibold'
                     : 'bg-slate-100 dark:bg-[#0B0E14] text-slate-600 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF]'
                 }`}
               >
@@ -291,7 +318,7 @@ export function OrderPanel({
               value={triggerPriceStr}
               onChange={(e) => setTriggerPriceStr(e.target.value)}
               placeholder={formatPrice(livePrice, market.decimals)}
-              className="w-full px-3 py-2 rounded-md font-mono text-xs tabular-nums bg-slate-100 dark:bg-[#0B0E14] text-slate-900 dark:text-[#EAECEF] border border-slate-200 dark:border-[#1E2633] focus:border-[#F0B90B] focus:outline-none"
+              className="w-full px-3 py-2 rounded-md font-mono text-xs tabular-nums bg-slate-100 dark:bg-[#0B0E14] text-slate-900 dark:text-[#EAECEF] border border-slate-200 dark:border-[#1E2633] focus:outline-none"
             />
           </div>
         )}
@@ -308,7 +335,7 @@ export function OrderPanel({
                   key={mult}
                   type="button"
                   onClick={() => applyRrPreset(mult)}
-                  className="px-1.5 py-0.5 rounded font-mono bg-slate-100 dark:bg-[#0B0E14] text-slate-600 dark:text-[#A0A8B5] hover:text-[#F0B90B] cursor-pointer"
+                  className="px-1.5 py-0.5 rounded font-mono bg-slate-100 dark:bg-[#0B0E14] text-slate-600 dark:text-[#A0A8B5] hover:text-slate-900 dark:hover:text-white cursor-pointer"
                 >
                   1:{mult}
                 </button>
@@ -391,7 +418,7 @@ export function OrderPanel({
 
         {/* Quiet risk-free demo safeguard footer */}
         <div className="flex items-center justify-center gap-1.5 pt-2 border-t border-slate-100 dark:border-[#1A212E] text-[11px] text-slate-500 dark:text-[#848E9C]">
-          <ShieldCheck className="w-3.5 h-3.5 text-[#F0B90B] shrink-0" />
+          <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor }} />
           <span className="truncate">
             {lang === 'bn' ? '১০০% ডেমো ফান্ড · আসল টাকার ঝুঁকি নেই' : '100% Virtual Demo · Zero Real Risk'}
           </span>

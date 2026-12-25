@@ -13,6 +13,11 @@ interface DemoAccountModalProps {
   onTopUp: (amount: number, msg: string) => void;
   onReset: (name: string, email: string, balance: number, msg: string) => void;
   onRealLockedClick: () => void;
+  accentColor?: string;
+  accentText?: string;
+  surfaceDark?: string;
+  borderDark?: string;
+  theme?: 'dark' | 'light';
 }
 
 const START_BALANCES = [1000, 10000, 50000, 100000];
@@ -26,6 +31,11 @@ export function DemoAccountModal({
   onTopUp,
   onReset,
   onRealLockedClick,
+  accentColor = '#F0B90B',
+  accentText = '#0B0E14',
+  surfaceDark = '#121721',
+  borderDark = '#1E2633',
+  theme = 'dark',
 }: DemoAccountModalProps) {
   const t = UI_TEXT[lang];
   const [name, setName] = useState(account.name);
@@ -46,9 +56,13 @@ export function DemoAccountModal({
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-lg rounded-xl bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633] overflow-hidden shadow-2xl"
+        style={theme === 'dark' ? { backgroundColor: surfaceDark, borderColor: borderDark } : undefined}
+        className="w-full max-w-lg rounded-xl bg-white border border-slate-200 overflow-hidden shadow-2xl"
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-[#1E2633]">
+        <div
+          style={theme === 'dark' ? { borderColor: borderDark } : undefined}
+          className="flex items-center justify-between px-5 py-4 border-b border-slate-200"
+        >
           <h3 className="text-base font-bold text-slate-900 dark:text-[#EAECEF]">
             {t.accountModalTitle}
           </h3>
@@ -65,8 +79,11 @@ export function DemoAccountModal({
         <div className="p-5 space-y-5">
           {/* Active Demo Account vs Locked Real Account */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-4 rounded-lg border border-[#F0B90B]/60 bg-[#F0B90B]/10 space-y-1">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#B48A04] dark:text-[#F0B90B]">
+            <div
+              style={{ borderColor: `${accentColor}99`, backgroundColor: `${accentColor}1A` }}
+              className="p-4 rounded-lg border space-y-1"
+            >
+              <div className="flex items-center gap-1.5 text-xs font-bold" style={{ color: accentColor }}>
                 <ShieldCheck className="w-4 h-4" />
                 <span>{lang === 'bn' ? 'ডেমো একাউন্ট (সক্রিয়)' : 'Demo Account (Active)'}</span>
               </div>
@@ -102,7 +119,7 @@ export function DemoAccountModal({
               {t.realAccountWarningTitle}
             </p>
             <p>{t.realAccountWarningBody}</p>
-            <p className="mt-1.5 font-medium text-[#B48A04] dark:text-[#F0B90B]">
+            <p className="mt-1.5 font-medium" style={{ color: accentColor }}>
               {lang === 'bn'
                 ? 'কোনো জিমেইল বা লগইন লাগে না — সরাসরি ডেমো ট্রেডিং শুরু করুন।'
                 : 'No Gmail or sign-in required — trade immediately with virtual funds.'}
@@ -114,7 +131,8 @@ export function DemoAccountModal({
               <button
                 type="button"
                 onClick={() => onTopUp(10000, t.topUpDone)}
-                className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-md bg-[#F0B90B] hover:bg-[#dca90a] text-[#0B0E14] text-xs font-bold cursor-pointer transition-colors"
+                style={{ backgroundColor: accentColor, color: accentText }}
+                className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-md hover:opacity-90 text-xs font-bold cursor-pointer transition-opacity"
               >
                 <PlusCircle className="w-4 h-4" />
                 {t.topUpDemo}
@@ -139,7 +157,7 @@ export function DemoAccountModal({
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-md text-xs bg-slate-100 dark:bg-[#0B0E14] text-slate-900 dark:text-[#EAECEF] border border-slate-200 dark:border-[#1E2633] focus:border-[#F0B90B] focus:outline-none"
+                  className="w-full px-3 py-2 rounded-md text-xs bg-slate-100 dark:bg-[#0B0E14] text-slate-900 dark:text-[#EAECEF] border border-slate-200 dark:border-[#1E2633] focus:outline-none"
                 />
               </div>
 
@@ -153,9 +171,14 @@ export function DemoAccountModal({
                       key={bal}
                       type="button"
                       onClick={() => setStartBalance(bal)}
+                      style={
+                        startBalance === bal
+                          ? { backgroundColor: accentColor, color: accentText }
+                          : undefined
+                      }
                       className={`py-2 rounded-md font-mono text-xs font-semibold tabular-nums cursor-pointer ${
                         startBalance === bal
-                          ? 'bg-[#F0B90B] text-[#0B0E14]'
+                          ? ''
                           : 'bg-slate-100 dark:bg-[#0B0E14] text-slate-600 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >

@@ -33,6 +33,10 @@ interface CandlestickChartProps {
   theme: ThemeMode;
   positions: CfdPosition[];
   fixedTrades: FixedTimeTrade[];
+  accentColor?: string;
+  accentText?: string;
+  surfaceDark?: string;
+  borderDark?: string;
 }
 
 const INTERVALS: ChartInterval[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
@@ -56,6 +60,10 @@ export function CandlestickChart({
   theme,
   positions,
   fixedTrades,
+  accentColor = '#F0B90B',
+  accentText = '#0B0E14',
+  surfaceDark = '#121721',
+  borderDark = '#1E2633',
 }: CandlestickChartProps) {
   const t = UI_TEXT[lang];
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -114,11 +122,10 @@ export function CandlestickChart({
   useEffect(() => {
     fetchCandles(market.symbol, interval);
     const id = window.setInterval(() => {
-      // Quietly refresh candle history for accuracy every 30s
       fetch(`/api/candles?symbol=${encodeURIComponent(market.symbol)}&interval=${interval}&limit=200`, {
         cache: 'no-store',
       })
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => (r.ok && r.headers.get('content-type')?.includes('application/json') ? r.json() : null))
         .then((json) => {
           if (json?.candles?.length) {
             setCandles(json.candles);
@@ -137,36 +144,43 @@ export function CandlestickChart({
     if (!el) return;
 
     const isDark = theme === 'dark';
+    const bgColor = isDark ? surfaceDark : '#FFFFFF';
+    const lineColor = isDark ? borderDark : '#E2E8F0';
+
     const chart = createChart(el, {
       layout: {
-        background: { type: ColorType.Solid, color: isDark ? '#121721' : '#FFFFFF' },
+        background: { type: ColorType.Solid, color: bgColor },
         textColor: isDark ? '#8B95A5' : '#475569',
         fontFamily: 'JetBrains Mono, monospace',
         fontSize: 11,
+        attributionLogo: false,
       },
       grid: {
-        vertLines: { color: isDark ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.05)' },
-        horzLines: { color: isDark ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.05)' },
+        vertLines: { color: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)' },
+        horzLines: { color: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)' },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
         vertLine: {
-          color: isDark ? 'rgba(240,185,11,0.45)' : 'rgba(202,138,4,0.45)',
+          color: `${accentColor}75`,
           labelBackgroundColor: isDark ? '#252C38' : '#1E293B',
         },
         horzLine: {
-          color: isDark ? 'rgba(240,185,11,0.45)' : 'rgba(202,138,4,0.45)',
+          color: `${accentColor}75`,
           labelBackgroundColor: isDark ? '#252C38' : '#1E293B',
         },
       },
       rightPriceScale: {
-        borderColor: isDark ? '#1E2633' : '#E2E8F0',
-        scaleMargins: { top: 0.08, bottom: 0.24 },
+        borderColor: lineColor,
+        scaleMargins: { top: 0.08, bottom: 0.22 },
       },
       timeScale: {
-        borderColor: isDark ? '#1E2633' : '#E2E8F0',
+        borderColor: lineColor,
         timeVisible: true,
         secondsVisible: false,
+        rightOffset: 3,
+        barSpacing: 7,
+        minBarSpacing: 3,
       },
       handleScroll: { mouseWheel: true, pressedMouseMove: true },
       handleScale: { mouseWheel: true, pinch: true },
@@ -185,17 +199,20 @@ export function CandlestickChart({
       },
     });
 
+    // CRITICAL FIX: hide volumeSeries lastValueVisible & priceLineVisible so "0" never overlaps price axis labels!
     const volumeSeries = chart.addSeries(HistogramSeries, {
       priceFormat: { type: 'volume' },
       priceScaleId: '',
+      lastValueVisible: false,
+      priceLineVisible: false,
     });
     volumeSeries.priceScale().applyOptions({
-      scaleMargins: { top: 0.8, bottom: 0 },
+      scaleMargins: { top: 0.82, bottom: 0 },
     });
 
     const emaSeries = chart.addSeries(LineSeries, {
-      color: '#F0B90B',
-      lineWidth: 1,
+      color: accentColor,
+      lineWidth: 2,
       priceLineVisible: false,
       lastValueVisible: false,
       crosshairMarkerVisible: false,
@@ -211,7 +228,9 @@ export function CandlestickChart({
         if (lastCandleRef.current) setHoverOhlc(lastCandleRef.current);
         return;
       }
-      const d = param.seriesData.get(candleSeries) as { open?: number; high?: number; low?: number; close?: number } | undefined;
+      const d = param.seriesData.get(candleSeries) as
+        | { open?: number; high?: number; low?: number; close?: number }
+        | undefined;
       if (d && d.open != null && d.high != null && d.low != null && d.close != null) {
         setHoverOhlc({
           time: Number(param.time),
@@ -243,9 +262,9 @@ export function CandlestickChart({
       volumeSeriesRef.current = null;
       emaSeriesRef.current = null;
     };
-  }, [theme, market.decimals]);
+  }, [theme, market.decimals, accentColor, surfaceDark, borderDark]);
 
-  // Populate historical data
+  // Populate historical data and snap cleanly to live edge
   useEffect(() => {
     const cs = candleSeriesRef.current;
     const vs = volumeSeriesRef.current;
@@ -265,7 +284,7 @@ export function CandlestickChart({
       candles.map((b) => ({
         time: b.time as Time,
         value: b.volume,
-        color: b.close >= b.open ? 'rgba(14, 203, 129, 0.25)' : 'rgba(246, 70, 93, 0.25)',
+        color: b.close >= b.open ? 'rgba(14, 203, 129, 0.22)' : 'rgba(246, 70, 93, 0.22)',
       })),
     );
     if (showEma) {
@@ -273,7 +292,7 @@ export function CandlestickChart({
     } else {
       es.setData([]);
     }
-    chartRef.current?.timeScale().fitContent();
+    chartRef.current?.timeScale().scrollToRealTime();
   }, [candles, showEma]);
 
   // Stream live quote ticks directly into the final candle bar
@@ -321,7 +340,7 @@ export function CandlestickChart({
     }
   }, [quote?.price, interval]);
 
-  // Draw active Entry / SL / TP / Fixed-Time price lines
+  // Draw active Entry / SL / TP price lines
   useEffect(() => {
     const cs = candleSeriesRef.current;
     if (!cs) return;
@@ -378,69 +397,80 @@ export function CandlestickChart({
       priceLinesRef.current.push(
         cs.createPriceLine({
           price: ft.entryPrice,
-          color: '#F0B90B',
+          color: accentColor,
           lineWidth: 1,
           lineStyle: 1,
           axisLabelVisible: true,
-          title: ft.direction === 'up' ? 'UP ▲' : 'DOWN ▼',
+          title: ft.direction === 'up' ? 'UP' : 'DOWN',
         }),
       );
     }
-  }, [positions, fixedTrades, market.symbol]);
+  }, [positions, fixedTrades, market.symbol, accentColor]);
 
   const activePrice = quote?.price ?? lastCandleRef.current?.close ?? market.referencePrice;
   const isPositive = (quote?.changePct ?? 0) >= 0;
 
   const displayStats = useMemo(() => {
-    const ohlc = hoverOhlc || lastCandleRef.current;
-    return ohlc;
+    return hoverOhlc || lastCandleRef.current;
   }, [hoverOhlc]);
 
+  const cardStyle =
+    theme === 'dark'
+      ? { backgroundColor: surfaceDark, borderColor: borderDark }
+      : undefined;
+
   return (
-    <section className="flex flex-col bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633] rounded-lg overflow-hidden">
-      {/* Asset header bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3 border-b border-slate-200 dark:border-[#1E2633]">
-        <div className="flex flex-wrap items-center gap-5 min-w-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <MarketLogo symbol={market.symbol} size="lg" />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-slate-900 dark:text-[#EAECEF] whitespace-nowrap">
-                  {market.ticker}
-                </h2>
-                <span className="text-xs text-slate-500 dark:text-[#848E9C] truncate">
-                  {lang === 'bn' ? market.nameBn : market.nameEn}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-[#848E9C] mt-0.5">
-                <span>{getSourceLabel(source, lang)}</span>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">
-                  {lang === 'bn' ? `সর্বোচ্চ লিভারেজ ${market.maxLeverage}x` : `Max ${market.maxLeverage}x`}
-                </span>
-              </div>
+    <section
+      style={cardStyle}
+      className="flex flex-col bg-white border border-slate-200 rounded-lg overflow-hidden"
+    >
+      {/* Compact Single-Row Asset Header (fits cleanly on narrow mobile phones) */}
+      <div
+        style={theme === 'dark' ? { borderColor: borderDark } : undefined}
+        className="flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 border-b border-slate-200"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <MarketLogo symbol={market.symbol} size="md" />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-[#EAECEF] whitespace-nowrap">
+                {market.ticker}
+              </h2>
+              <span className="hidden sm:inline text-xs text-slate-500 dark:text-[#848E9C] truncate">
+                {lang === 'bn' ? market.nameBn : market.nameEn}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-slate-500 dark:text-[#848E9C] truncate">
+              <span>{getSourceLabel(source, lang)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">{market.maxLeverage}x</span>
             </div>
           </div>
+        </div>
 
-          <div className="flex items-baseline gap-3">
-            <span
-              className={`font-mono text-xl font-bold tabular-nums ${
+        <div className="flex items-center gap-4 shrink-0">
+          <div className="text-right">
+            <div
+              className={`font-mono text-base sm:text-xl font-bold tabular-nums leading-tight ${
                 isPositive ? 'text-[#0ECB81]' : 'text-[#F6465D]'
               }`}
             >
               {formatPrice(activePrice, market.decimals)}
-            </span>
-            <span
-              className={`font-mono text-xs font-semibold tabular-nums ${
+            </div>
+            <div
+              className={`font-mono text-[10px] sm:text-xs font-semibold tabular-nums ${
                 isPositive ? 'text-[#0ECB81]' : 'text-[#F6465D]'
               }`}
             >
               {isPositive ? '▲' : '▼'} {quote ? `${quote.changePct >= 0 ? '+' : ''}${quote.changePct.toFixed(2)}%` : '0.00%'}
-            </span>
+            </div>
           </div>
 
           {quote && (
-            <div className="hidden xl:flex items-center gap-5 text-xs border-l border-slate-200 dark:border-[#1E2633] pl-5">
+            <div
+              style={theme === 'dark' ? { borderColor: borderDark } : undefined}
+              className="hidden xl:flex items-center gap-5 text-xs border-l border-slate-200 pl-4"
+            >
               <div>
                 <div className="text-slate-500 dark:text-[#848E9C]">{t.high24h}</div>
                 <div className="font-mono tabular-nums text-slate-900 dark:text-[#EAECEF]">
@@ -464,40 +494,60 @@ export function CandlestickChart({
         </div>
       </div>
 
-      {/* Timeframe & indicator toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 border-b border-slate-200 dark:border-[#1E2633] text-xs">
-        <div className="flex items-center gap-1">
-          {INTERVALS.map((tf) => (
-            <button
-              key={tf}
-              type="button"
-              onClick={() => setIntervalState(tf)}
-              className={`px-2.5 py-1 rounded font-mono font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                interval === tf
-                  ? 'bg-[#F0B90B]/15 text-[#B48A04] dark:text-[#F0B90B]'
-                  : 'text-slate-500 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF] hover:bg-slate-100 dark:hover:bg-white/5'
-              }`}
-            >
-              {tf}
-            </button>
-          ))}
-          <span className="mx-1.5 h-3.5 w-px bg-slate-200 dark:bg-[#1E2633]" aria-hidden="true" />
+      {/* Single-Row Non-Wrapping Timeframe Toolbar */}
+      <div
+        style={theme === 'dark' ? { borderColor: borderDark } : undefined}
+        className="flex items-center justify-between gap-2 px-2.5 sm:px-4 py-1.5 border-b border-slate-200 text-xs flex-nowrap"
+      >
+        <div className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar min-w-0">
+          {INTERVALS.map((tf) => {
+            const active = interval === tf;
+            return (
+              <button
+                key={tf}
+                type="button"
+                onClick={() => setIntervalState(tf)}
+                style={
+                  active
+                    ? { backgroundColor: `${accentColor}26`, color: accentColor }
+                    : undefined
+                }
+                className={`px-2 py-1 rounded font-mono text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? ''
+                    : 'text-slate-500 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF]'
+                }`}
+              >
+                {tf}
+              </button>
+            );
+          })}
+          <span
+            style={theme === 'dark' ? { backgroundColor: borderDark } : undefined}
+            className="mx-1 h-3.5 w-px bg-slate-200 shrink-0"
+            aria-hidden="true"
+          />
           <button
             type="button"
             onClick={() => setShowEma((v) => !v)}
-            className={`px-2.5 py-1 rounded font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            style={
               showEma
-                ? 'bg-[#F0B90B]/15 text-[#B48A04] dark:text-[#F0B90B]'
+                ? { backgroundColor: `${accentColor}26`, color: accentColor }
+                : undefined
+            }
+            className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              showEma
+                ? ''
                 : 'text-slate-500 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF]'
             }`}
           >
-            {t.emaToggle}
+            EMA
           </button>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 shrink-0">
           {displayStats && (
-            <div className="hidden sm:flex items-center gap-3 font-mono tabular-nums text-[11px] text-slate-500 dark:text-[#848E9C]">
+            <div className="hidden sm:flex items-center gap-2.5 font-mono tabular-nums text-[11px] text-slate-500 dark:text-[#848E9C]">
               <span>O <strong className="text-slate-900 dark:text-[#EAECEF] font-medium">{formatPrice(displayStats.open, market.decimals)}</strong></span>
               <span>H <strong className="text-[#0ECB81] font-medium">{formatPrice(displayStats.high, market.decimals)}</strong></span>
               <span>L <strong className="text-[#F6465D] font-medium">{formatPrice(displayStats.low, market.decimals)}</strong></span>
@@ -507,8 +557,9 @@ export function CandlestickChart({
           <button
             type="button"
             onClick={() => fetchCandles(market.symbol, interval)}
-            className="inline-flex items-center gap-1 text-slate-500 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF] cursor-pointer whitespace-nowrap shrink-0"
+            className="p-1 text-slate-500 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF] cursor-pointer shrink-0"
             title={t.refresh}
+            aria-label={t.refresh}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -516,20 +567,27 @@ export function CandlestickChart({
       </div>
 
       {/* Chart viewport */}
-      <div className="relative h-[400px] sm:h-[440px] w-full">
+      <div className="relative h-[245px] sm:h-[360px] lg:h-[440px] w-full">
         <div ref={containerRef} className="w-full h-full" />
         {loading && candles.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-[#121721]/80 text-sm text-slate-500 dark:text-[#848E9C]">
+          <div
+            style={cardStyle}
+            className="absolute inset-0 flex items-center justify-center bg-white/80 text-sm text-slate-500 dark:text-[#848E9C]"
+          >
             {lang === 'bn' ? 'রিয়েল মার্কেট চার্ট লোড হচ্ছে...' : 'Loading live market candles...'}
           </div>
         )}
         {error && candles.length === 0 && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white dark:bg-[#121721] text-sm text-slate-500 dark:text-[#848E9C]">
+          <div
+            style={cardStyle}
+            className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white text-sm text-slate-500 dark:text-[#848E9C]"
+          >
             <span>{error}</span>
             <button
               type="button"
               onClick={() => fetchCandles(market.symbol, interval)}
-              className="px-4 py-1.5 rounded bg-[#F0B90B] text-slate-950 font-semibold cursor-pointer"
+              style={{ backgroundColor: accentColor, color: accentText }}
+              className="px-4 py-1.5 rounded font-semibold cursor-pointer"
             >
               {t.refresh}
             </button>

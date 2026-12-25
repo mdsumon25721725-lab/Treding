@@ -10,6 +10,10 @@ interface OrderBookPanelProps {
   quote?: MarketQuote;
   lang: Language;
   onPickPrice?: (price: number) => void;
+  accentColor?: string;
+  surfaceDark?: string;
+  borderDark?: string;
+  theme?: 'dark' | 'light';
 }
 
 function pseudo(seed: number): number {
@@ -17,7 +21,16 @@ function pseudo(seed: number): number {
   return x - Math.floor(x);
 }
 
-export function OrderBookPanel({ market, quote, lang, onPickPrice }: OrderBookPanelProps) {
+export function OrderBookPanel({
+  market,
+  quote,
+  lang,
+  onPickPrice,
+  accentColor = '#F0B90B',
+  surfaceDark = '#121721',
+  borderDark = '#1E2633',
+  theme = 'dark',
+}: OrderBookPanelProps) {
   const t = UI_TEXT[lang];
   const [subTab, setSubTab] = useState<'book' | 'trades'>('book');
   const mid = quote?.price ?? market.referencePrice;
@@ -73,16 +86,30 @@ export function OrderBookPanel({ market, quote, lang, onPickPrice }: OrderBookPa
 
   const positive = (quote?.changePct ?? 0) >= 0;
 
+  const cardStyle =
+    theme === 'dark' ? { backgroundColor: surfaceDark, borderColor: borderDark } : undefined;
+
   return (
-    <section className="flex flex-col bg-white dark:bg-[#121721] border border-slate-200 dark:border-[#1E2633] rounded-lg overflow-hidden">
-      <div className="flex items-center justify-between px-3 border-b border-slate-200 dark:border-[#1E2633]">
+    <section
+      style={cardStyle}
+      className="flex flex-col bg-white border border-slate-200 rounded-lg overflow-hidden"
+    >
+      <div
+        style={theme === 'dark' ? { borderColor: borderDark } : undefined}
+        className="flex items-center justify-between px-3 border-b border-slate-200"
+      >
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => setSubTab('book')}
+            style={
+              subTab === 'book'
+                ? { borderBottomColor: accentColor, color: accentColor }
+                : undefined
+            }
             className={`py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               subTab === 'book'
-                ? 'border-[#F0B90B] text-slate-900 dark:text-[#F0B90B]'
+                ? ''
                 : 'border-transparent text-slate-500 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF]'
             }`}
           >
@@ -91,9 +118,14 @@ export function OrderBookPanel({ market, quote, lang, onPickPrice }: OrderBookPa
           <button
             type="button"
             onClick={() => setSubTab('trades')}
+            style={
+              subTab === 'trades'
+                ? { borderBottomColor: accentColor, color: accentColor }
+                : undefined
+            }
             className={`py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               subTab === 'trades'
-                ? 'border-[#F0B90B] text-slate-900 dark:text-[#F0B90B]'
+                ? ''
                 : 'border-transparent text-slate-500 dark:text-[#848E9C] hover:text-slate-900 dark:hover:text-[#EAECEF]'
             }`}
           >
