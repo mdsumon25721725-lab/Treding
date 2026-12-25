@@ -8,6 +8,8 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    env:
+      CI: "true"
 
     steps:
       - name: Checkout repository
@@ -31,7 +33,7 @@ jobs:
         run: npm run build
 
       - name: Install Capacitor Android tooling
-        run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+        run: npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
 
       - name: Add and sync Android platform
         run: |
@@ -43,6 +45,9 @@ jobs:
       - name: Build Debug APK
         working-directory: android
         run: |
+          if [ -n "$ANDROID_HOME" ] && [ ! -f local.properties ]; then
+            echo "sdk.dir=$ANDROID_HOME" > local.properties
+          fi
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
